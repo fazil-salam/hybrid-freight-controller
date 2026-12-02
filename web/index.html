@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261201d" />
+  <link rel="stylesheet" href="./styles.css?v=20261201e" />
 </head>
 <body>
   <header class="topbar">
@@ -355,7 +355,7 @@
           </ul>
         </div>
 
-        <div class="card">
+        <div class="card pitch-span-full">
           <div class="card-head">
             <h2>3. Clean Protocol Separation (CAN + Modbus + Ethernet)</h2>
             <span class="mono-chip green-chip">STM32H7 HAL</span>
@@ -365,20 +365,6 @@
             <li><strong>Modbus RTU (RS-485, CRC-16 0xA001):</strong> Diagnostic/SCADA slave exposing speed, SOC, mode, and power registers (<code>0x0010-0x0017</code>) plus tunable LPF parameters (<code>0x0000-0x0002</code>).</li>
             <li><strong>Ethernet / WebSocket (20 Hz JSON):</strong> Streams live telemetry from the compiled C++17 binary to this web dashboard without touching the deterministic CAN control loop.</li>
           </ul>
-        </div>
-
-        <div class="card">
-          <div class="card-head">
-            <h2>4. Quick Screening-Call Demo Flow</h2>
-            <span class="mono-chip">3-MINUTE WALKTHROUGH</span>
-          </div>
-          <ol class="logic-list">
-            <li>Click <strong>Yard Switch (Electric)</strong> -> show pure battery propulsion under 30 mph (`0 RPM` diesel).</li>
-            <li>Click <strong>High-Speed Grade Pull (+3%)</strong> -> watch the LPF waveform smoothly ramp Diesel + Battery up toward 80 mph instead of jumping instantaneously.</li>
-            <li>Click <strong>Downhill Regen (-2.5%)</strong> -> show negative battery kW capturing braking energy.</li>
-            <li>Click <strong>Low SOC Self-Charge (19%)</strong> -> prove the 20% -> 35% hysteresis latch.</li>
-            <li>Open <strong>Tab 2</strong> -> tune LPF &tau; via Modbus <code>FC 0x06</code> and test corrupted CRC rejection.</li>
-          </ol>
         </div>
       </div>
     </section>
