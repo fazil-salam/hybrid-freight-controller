@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>High Efficiency Hybrid Electric Controller | Freight Train C++17 Telemetry</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=20261201d" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-badge">HE-HEC</div>
+      <div class="title-stack">
+        <h1>High Efficiency Hybrid Electric Controller</h1>
+        <p class="subtitle">Freight Train Propulsion | 3,000 kW Diesel + 1.5 MWh Battery | 80 mph Max | 50 ms C++17 IIR LPF</p>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="status-pill" id="wsStatusPill">
+        <span class="status-dot" id="wsStatusDot"></span>
+        <span id="wsStatusText">CONNECTING...</span>
+      </div>
+      <div class="mode-badge" id="headerModeBadge">IDLE</div>
+    </div>
+  </header>
+
+  <nav class="tab-nav" role="tablist">
+    <button type="button" class="tab-btn active" data-tab="tab-sim">1. Live Freight Simulator</button>
+    <button type="button" class="tab-btn" data-tab="tab-proto">2. Protocol Inspector</button>
+    <button type="button" class="tab-btn" data-tab="tab-logic">3. Logic &amp; Architecture</button>
+    <button type="button" class="tab-btn" data-tab="tab-files">4. Source Code &amp; Files</button>
+    <div class="nav-meta">
+      <span>Speed: <strong id="metaSpeed">0.0 mph</strong></span>
+      <span>SOC: <strong id="metaSoc">72.0%</strong></span>
+      <span>Diesel LPF &tau;: <strong id="metaTau">3000 ms</strong></span>
+    </div>
+  </nav>
+
+  <main class="main-wrap">
+    <!-- TAB 1: LIVE FREIGHT SIMULATOR -->
+    <section class="tab-panel active" id="tab-sim">
+      <div class="preset-bar">
+        <div class="preset-group">
+          <span class="bar-label">SCENARIO PRESETS:</span>
+          <button type="button" class="preset-btn" data-preset="yard_switch">Yard Switch (Electric)</button>
+          <button type="button" class="preset-btn" data-preset="mainline_cruise">Mainline Cruise (N6)</button>
+          <button type="button" class="preset-btn" data-preset="high_grade_pull">High-Speed Grade Pull (+3%)</button>
+          <button type="button" class="preset-btn" data-preset="downhill_regen">Downhill Regen (-2.5%)</button>
+          <button type="button" class="preset-btn" data-preset="low_soc_charge">Low SOC Self-Charge (19%)</button>
+          <button type="button" class="test-btn subtle" id="btnResetSim">Reset Sim</button>
+        </div>
+      </div>
+
+      <div class="sim-grid">
+        <!-- Left Column: Locomotive Schematic + Live LPF Waveform -->
+        <div class="left-stack">
+          <div class="card diagram-card">
+            <div class="card-head">
+              <h2>Freight Hybrid Powertrain &amp; Smooth Blending Schematic</h2>
+              <span class="mono-chip" id="diagramScenarioChip">GRADE: 0.0% | MODE: IDLE</span>
+            </div>
+            <div class="svg-mobile-hint">Swipe schematic left / right to view full freight powertrain</div>
+            <div class="svg-wrap">
+              <svg id="locoSvg" viewBox="0 0 920 270" xmlns="http://www.w3.org/2000/svg">
+                <!-- Track Rail -->
+                <line x1="20" y1="242" x2="900" y2="242" stroke="#CBD5E1" stroke-width="5" />
+                <line x1="20" y1="248" x2="900" y2="248" stroke="#94A3B8" stroke-width="2" stroke-dasharray="16 10" />
+
+                <!-- Locomotive Outer Body -->
+                <rect x="34" y="34" width="852" height="186" rx="16" fill="#FFFFFF" stroke="#288DC1" stroke-width="2" />
+                <rect x="34" y="18" width="132" height="28" rx="6" fill="#288DC1" />
+                <text x="100" y="36" text-anchor="middle" fill="#FFFFFF" font-size="11" font-family="JetBrains Mono" font-weight="700">FREIGHT CAB</text>
+                <text x="530" y="27" text-anchor="middle" fill="#526071" font-size="11" font-family="JetBrains Mono" font-weight="700">HIGH EFFICIENCY HYBRID ELECTRIC FREIGHT LOCOMOTIVE (80 MPH MAX)</text>
+
+                <!-- 3,000 kW Diesel Engine -->
+                <rect x="58" y="56" width="210" height="92" rx="10" fill="#FEF2E6" stroke="#F78B21" stroke-width="1.8" />
+                <text x="163" y="77" text-anchor="middle" fill="#C7640B" font-size="11" font-family="JetBrains Mono" font-weight="700">DIESEL ENGINE (3,000 kW)</text>
+                <text id="svgDieselKw" x="163" y="106" text-anchor="middle" fill="#242424" font-size="22" font-family="JetBrains Mono" font-weight="700">0 kW</text>
+                <text id="svgDieselRpm" x="163" y="130" text-anchor="middle" fill="#7C5329" font-size="11" font-family="JetBrains Mono">0 RPM | Target: 0 kW</text>
+
+                <!-- Traction Motors & Speed -->
+                <rect x="355" y="56" width="210" height="92" rx="10" fill="#E7F5FE" stroke="#288DC1" stroke-width="1.8" />
+                <text x="460" y="77" text-anchor="middle" fill="#166894" font-size="11" font-family="JetBrains Mono" font-weight="700">TRACTION INVERTER / MOTORS</text>
+                <text id="svgTractionKw" x="460" y="106" text-anchor="middle" fill="#242424" font-size="22" font-family="JetBrains Mono" font-weight="700">0 kW</text>
+                <text id="svgSpeed" x="460" y="130" text-anchor="middle" fill="#166894" font-size="11.5" font-family="JetBrains Mono" font-weight="600">0.0 / 80.0 mph | NEUT</text>
+
+                <!-- 1.5 MWh Battery Pack -->
+                <rect x="652" y="56" width="210" height="92" rx="10" fill="#E9FBE5" stroke="#6CBE44" stroke-width="1.8" />
+                <text x="757" y="76" text-anchor="middle" fill="#3F8821" font-size="11" font-family="JetBrains Mono" font-weight="700">BATTERY PACK (1.5 MWh)</text>
+                <rect x="672" y="84" width="170" height="22" rx="4" fill="#FFFFFF" stroke="#B7E4A6" />
+                <rect id="svgSocFill" x="674" y="86" width="120" height="18" rx="3" fill="#6CBE44" />
+                <text id="svgSocText" x="757" y="99" text-anchor="middle" fill="#242424" font-size="11" font-family="JetBrains Mono" font-weight="700">72.0%</text>
+                <text id="svgBatteryKw" x="757" y="124" text-anchor="middle" fill="#242424" font-size="13" font-family="JetBrains Mono" font-weight="700">0 kW | 750.0 V</text>
+                <text id="svgBatteryTarget" x="757" y="140" text-anchor="middle" fill="#3F8821" font-size="10.5" font-family="JetBrains Mono">Target: 0 kW | 0 A</text>
+
+                <!-- Power Flow Lines -->
+                <path id="flowDiesel" d="M 270 102 L 353 102" class="flow-line flow-diesel" />
+                <path id="flowBattery" d="M 650 102 L 567 102" class="flow-line flow-battery" />
+
+                <!-- Controller Bar Inside Locomotive -->
+                <rect x="58" y="162" width="804" height="44" rx="8" fill="#F8FAFC" stroke="#DCE3EA" stroke-width="1.5" />
+                <text x="235" y="188" text-anchor="middle" fill="#288DC1" font-size="11.5" font-family="JetBrains Mono" font-weight="700">STM32H7 C++17 SUPERVISORY ECU (IIR LPF + SLEW CLAMP)</text>
+                <text id="svgControllerMode" x="665" y="188" text-anchor="middle" fill="#242424" font-size="12" font-family="JetBrains Mono" font-weight="700">MODE: IDLE | &tau; = 3000 / 400 ms</text>
+
+                <!-- Locomotive Bogie Wheels -->
+                <circle cx="110" cy="228" r="14" fill="#242424" stroke="#64748B" stroke-width="4" />
+                <circle cx="170" cy="228" r="14" fill="#242424" stroke="#64748B" stroke-width="4" />
+                <circle cx="230" cy="228" r="14" fill="#242424" stroke="#64748B" stroke-width="4" />
+                <circle cx="690" cy="228" r="14" fill="#242424" stroke="#64748B" stroke-width="4" />
+                <circle cx="750" cy="228" r="14" fill="#242424" stroke="#64748B" stroke-width="4" />
+                <circle cx="810" cy="228" r="14" fill="#242424" stroke="#64748B" stroke-width="4" />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Live LPF Ramp Waveform Card -->
+          <div class="card wave-card">
+            <div class="card-head">
+              <h2>Low-Pass Filter (LPF) Power Transition Waveform</h2>
+              <div class="wave-legend">
+                <span class="leg-item"><i class="dot-target"></i>Target Demand</span>
+                <span class="leg-item"><i class="dot-diesel"></i>Diesel kW (Smoothed)</span>
+                <span class="leg-item"><i class="dot-batt"></i>Battery kW (Smoothed)</span>
+              </div>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="lpfCanvas" width="760" height="190"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: 3 Physical Train Levers + KPIs + Savings -->
+        <div class="right-stack">
+          <div class="card cab-card">
+            <div class="card-head">
+              <h2>Operator Cab Stand (3 Physical Levers)</h2>
+              <span class="mono-chip blue-chip">DRAG OR CLICK</span>
+            </div>
+
+            <div class="levers-stage">
+              <!-- Lever 1: Direction Select -->
+              <div class="lever-col">
+                <div class="lever-title">Direction <span class="lock-tag hidden" id="reverserLockBadge">LOCKED</span></div>
+                <div class="lever-readout" id="valDirection">NEUT</div>
+                <div class="lever-housing dir-housing" id="dirLever" role="slider" aria-label="Direction Lever" tabindex="0">
+                  <div class="detent-marks">
+                    <button type="button" class="detent-lbl" data-dir="FWD">FWD</button>
+                    <button type="button" class="detent-lbl" data-dir="NEUT">NEUT</button>
+                    <button type="button" class="detent-lbl" data-dir="REV">REV</button>
+                  </div>
+                  <div class="lever-slot">
+                    <div class="lever-handle" id="dirHandle" style="top: 50%;">
+                      <span class="handle-grip"></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Lever 2: Throttle Notch N0-N8 -->
+              <div class="lever-col">
+                <div class="lever-title">Throttle</div>
+                <div class="lever-readout blue" id="valNotch">N0</div>
+                <div class="lever-housing throttle-housing" id="throttleLever" role="slider" aria-label="Throttle Lever N0 to N8" tabindex="0">
+                  <div class="detent-marks notch-marks">
+                    <span>N8</span><span>N6</span><span>N4</span><span>N2</span><span>N0</span>
+                  </div>
+                  <div class="lever-slot">
+                    <div class="lever-fill throttle-fill" id="throttleFill" style="height: 0%;"></div>
+                    <div class="lever-handle" id="throttleHandle" style="top: 100%;">
+                      <span class="handle-grip"></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Lever 3: Dynamic / Regen Brake 0-100% -->
+              <div class="lever-col">
+                <div class="lever-title">Brake Lever</div>
+                <div class="lever-readout green" id="valBrake">0%</div>
+                <div class="lever-housing brake-housing" id="brakeLever" role="slider" aria-label="Brake Lever 0 to 100 percent" tabindex="0">
+                  <div class="detent-marks notch-marks">
+                    <span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span>
+                  </div>
+                  <div class="lever-slot">
+                    <div class="lever-fill brake-fill" id="brakeFill" style="height: 0%;"></div>
+                    <div class="lever-handle" id="brakeHandle" style="top: 100%;">
+                      <span class="handle-grip"></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card kpi-card">
+            <div class="card-head">
+              <h2>Live Powertrain Telemetry</h2>
+              <span class="mono-chip" id="hysteresisBadge">HYSTERESIS: NORMAL</span>
+            </div>
+            <div class="kpi-grid">
+              <div class="kpi-tile">
+                <span class="kpi-lbl">Freight Speed (Max 80)</span>
+                <strong class="kpi-num blue" id="kpiSpeed">0.0 mph</strong>
+                <small id="kpiGrade">Track Grade: 0.0%</small>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-lbl">Diesel Output (3,000 kW)</span>
+                <strong class="kpi-num orange" id="kpiDiesel">0 kW</strong>
+                <small id="kpiDieselRpm">0 RPM | Target 0 kW</small>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-lbl">Battery Pack (1.5 MWh)</span>
+                <strong class="kpi-num green" id="kpiBattery">0 kW</strong>
+                <small id="kpiPackCurrent">0 A @ 750.0 V</small>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-lbl">Fuel Cut vs. Diesel</span>
+                <strong class="kpi-num green" id="emReductionPct">0.0%</strong>
+                <small id="emSavedPair">0.000 L | 0.000 kg CO2</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PROTOCOL INSPECTOR -->
+    <section class="tab-panel" id="tab-proto">
+      <div class="proto-grid">
+        <!-- CAN / SAE J1939 Monitor -->
+        <div class="card can-card">
+          <div class="card-head">
+            <h2>CAN / SAE J1939 Live Bus Monitor (29-Bit Extended)</h2>
+            <div class="btn-row">
+              <button type="button" class="mini-btn active" data-pgn-filter="ALL">ALL</button>
+              <button type="button" class="mini-btn" data-pgn-filter="0xFF10">0xFF10</button>
+              <button type="button" class="mini-btn" data-pgn-filter="0xFF11">0xFF11</button>
+              <button type="button" class="mini-btn" data-pgn-filter="0xFF12">0xFF12</button>
+              <button type="button" class="mini-btn" id="btnCanPause">Pause</button>
+              <button type="button" class="mini-btn" id="btnCanClear">Clear</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Time (ms)</th>
+                  <th>29-bit CAN ID</th>
+                  <th>PGN</th>
+                  <th>SA</th>
+                  <th>8-Byte Hex Payload</th>
+                </tr>
+              </thead>
+              <tbody id="canTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Modbus RTU Diagnostic & LPF Tuning Slave -->
+        <div class="card modbus-card">
+          <div class="card-head">
+            <h2>Modbus RTU Diagnostic &amp; LPF Tuning Slave (Addr 0x01, CRC-16 0xA001)</h2>
+            <div class="crc-badges">
+              <span class="mono-chip green-chip" id="mbCrcBadge">CRC-16 OK</span>
+              <span class="mono-chip" id="mbCounters">Valid: 0 | CRC Err: 0 | Ex: 0</span>
+            </div>
+          </div>
+
+          <div class="mb-frames-box">
+            <div class="mb-frame-row">
+              <span class="bar-label">LATEST EXCHANGE:</span>
+              <strong id="mbExchangeLabel">Waiting for Modbus poll...</strong>
+            </div>
+            <div class="mb-frame-row">
+              <span class="bar-label">MASTER RX:</span>
+              <code id="mbRxHex">--</code>
+            </div>
+            <div class="mb-frame-row">
+              <span class="bar-label">SLAVE TX:</span>
+              <code id="mbTxHex">--</code>
+            </div>
+          </div>
+
+          <div class="mb-write-bar">
+            <div class="mb-input-group">
+              <label for="mbTauInput">Diesel LPF &tau; (0x0000, ms):</label>
+              <input type="number" id="mbTauInput" min="500" max="5000" step="100" value="3000" />
+              <button type="button" class="mini-btn primary" id="btnMbWriteTau">FC 0x06 Write &tau;</button>
+            </div>
+            <div class="mb-input-group">
+              <label for="mbRampInput">Diesel Ramp (0x0001, kW/s):</label>
+              <input type="number" id="mbRampInput" min="100" max="2000" step="50" value="450" />
+              <button type="button" class="mini-btn primary" id="btnMbWriteRamp">FC 0x06 Write Ramp</button>
+            </div>
+            <div class="mb-input-group">
+              <button type="button" class="mini-btn danger" id="btnMbCorruptCrc">Send Corrupted CRC Test</button>
+            </div>
+          </div>
+
+          <div class="reg-split">
+            <div class="reg-pane">
+              <h3 class="reg-title">Holding Registers (R/W: FC 0x03 / 0x06)</h3>
+              <div class="reg-table-scroll">
+                <table class="data-table compact">
+                  <thead><tr><th>Addr</th><th>Name</th><th>Value</th></tr></thead>
+                  <tbody id="mbHoldingBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="reg-pane">
+              <h3 class="reg-title">Input Registers (R/O: FC 0x04)</h3>
+              <div class="reg-table-scroll">
+                <table class="data-table compact">
+                  <thead><tr><th>Addr</th><th>Name</th><th>Value</th></tr></thead>
+                  <tbody id="mbInputBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LOGIC & ARCHITECTURE -->
+    <section class="tab-panel" id="tab-logic">
+      <div class="pitch-grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>1. Five Clean Operating Modes &amp; Real Freight Interlocks</h2>
+            <span class="mono-chip blue-chip">PRIORITY ORDER</span>
+          </div>
+          <ol class="logic-list">
+            <li><strong>REGEN_BRAKING:</strong> Brake Lever overrides throttle traction to <code>0 kW</code>. Captures up to <code>1,000 kW</code> into the 1.5 MWh battery, tapering smoothly below <code>8 mph</code> (to friction air brakes) and above <code>85% SOC</code>.</li>
+            <li><strong>DIESEL_SELF_CHARGE (SOC Hysteresis):</strong> Latches ON at <code>SOC &le; 20.0%</code> and exits only at <code>SOC &ge; 35.0%</code>. Diesel runs from <code>275-1,050 RPM</code> to carry traction plus <code>500 kW</code> recharge.</li>
+            <li><strong>IDLE:</strong> Direction is <code>NEUT</code> or Throttle is <code>N0</code> (without self-charging). Zero idle fuel burn.</li>
+            <li><strong>ELECTRIC_ONLY:</strong> <code>FWD/REV</code>, <code>N1-N3</code> (nonlinear curve), speed <code>&le; 30.0 mph</code>, flat/light grade. 100% battery propulsion; diesel OFF.</li>
+            <li><strong>HYBRID_ASSIST:</strong> <code>N4-N8</code>, speed <code>&gt; 30.0 mph</code> (up to <code>80.0 mph</code>), or steep uphill grade. Reverser is locked above <code>1.0 mph</code> to protect traction gearboxes.</li>
+          </ol>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>2. Asymmetric Dual-LPF (Turbo-Lag Fill) &amp; Davis Physics</h2>
+            <span class="mono-chip orange-chip">REALISTIC DYNAMICS</span>
+          </div>
+          <ul class="logic-list">
+            <li><strong>Diesel LPF (Slow Prime Mover):</strong> Ramps smoothly with <code>tau = 3,000 ms</code> and <code>450 kW/s</code> slew clamp to prevent engine lugging and smoke spikes.</li>
+            <li><strong>Battery LPF (Fast Turbo-Lag Fill):</strong> Ramps smoothly with <code>tau = 400 ms</code> and <code>1,200 kW/s</code> to absorb sudden throttle/grade demand while diesel catches up, then settles cleanly.</li>
+            <li><strong>Freight Train Physics:</strong> Constant adhesion-limited torque below <code>12 mph</code>, constant power (<code>F = P/v</code>) from <code>12 to 80 mph</code>, opposed by Davis rolling/aero resistance and gravity.</li>
+            <li><strong>Live Tunable:</strong> Tune Diesel <code>tau</code> and <code>kW/s</code> live over Modbus RTU <code>FC 0x06</code> in Tab 2, or test battery hysteresis with the Scenario Presets in Tab 1.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>3. Clean Protocol Separation (CAN + Modbus + Ethernet)</h2>
+            <span class="mono-chip green-chip">STM32H7 HAL</span>
+          </div>
+          <ul class="logic-list">
+            <li><strong>CAN / SAE J1939 (8-Byte Binary):</strong> Real-time powertrain bus between Cab (<code>0xFF10</code>), 1.5 MWh Battery BMS (<code>0xFF11</code>), and 3,000 kW Diesel ECU (<code>0xFF12</code>).</li>
+            <li><strong>Modbus RTU (RS-485, CRC-16 0xA001):</strong> Diagnostic/SCADA slave exposing speed, SOC, mode, and power registers (<code>0x0010-0x0017</code>) plus tunable LPF parameters (<code>0x0000-0x0002</code>).</li>
+            <li><strong>Ethernet / WebSocket (20 Hz JSON):</strong> Streams live telemetry from the compiled C++17 binary to this web dashboard without touching the deterministic CAN control loop.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>4. Quick Screening-Call Demo Flow</h2>
+            <span class="mono-chip">3-MINUTE WALKTHROUGH</span>
+          </div>
+          <ol class="logic-list">
+            <li>Click <strong>Yard Switch (Electric)</strong> -> show pure battery propulsion under 30 mph (`0 RPM` diesel).</li>
+            <li>Click <strong>High-Speed Grade Pull (+3%)</strong> -> watch the LPF waveform smoothly ramp Diesel + Battery up toward 80 mph instead of jumping instantaneously.</li>
+            <li>Click <strong>Downhill Regen (-2.5%)</strong> -> show negative battery kW capturing braking energy.</li>
+            <li>Click <strong>Low SOC Self-Charge (19%)</strong> -> prove the 20% -> 35% hysteresis latch.</li>
+            <li>Open <strong>Tab 2</strong> -> tune LPF &tau; via Modbus <code>FC 0x06</code> and test corrupted CRC rejection.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SOURCE CODE & FILES -->
+    <section class="tab-panel" id="tab-files">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Repository Source Code &amp; Firmware File Directory</h2>
+            <p class="files-sub">Click any file below to inspect the exact C++17 firmware, unit tests, Node.js bridge, or web UI directly on GitHub.</p>
+          </div>
+          <a href="https://github.com/fazil-salam/hybrid-freight-controller" target="_blank" rel="noopener noreferrer" class="btn-github-root">
+            Open Full Repository on GitHub ↗
+          </a>
+        </div>
+
+        <div class="reg-table-scroll">
+          <table class="data-table files-table">
+            <thead>
+              <tr>
+                <th>Layer</th>
+                <th>File Path</th>
+                <th>Purpose</th>
+                <th>Link</th>
+              </tr>
+            </thead>
+            <tbody id="sourceFilesBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js?v=20261201d"></script>
+</body>
+</html>
